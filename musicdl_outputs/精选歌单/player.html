@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>精选歌单 · 本地播放器</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111318;
+      --panel: #1b1f27;
+      --panel-soft: #232833;
+      --text: #f2f4f8;
+      --muted: #9aa4b5;
+      --accent: #6ee7b7;
+      --accent-dark: #123b2d;
+      --border: rgba(255, 255, 255, .08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at 50% -10%, #26352f 0, var(--bg) 42%);
+      color: var(--text);
+      font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    }
+    main { width: min(900px, calc(100% - 32px)); margin: 36px auto; }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    h1 { margin: 0; font-size: 24px; letter-spacing: .04em; }
+    .header-actions { display: flex; align-items: center; gap: 14px; }
+    #summary { color: var(--muted); font-size: 13px; }
+    .player {
+      padding: 24px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      background: rgba(27, 31, 39, .94);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, .28);
+    }
+    #group { color: var(--accent); font-size: 13px; margin-bottom: 8px; }
+    #now-playing {
+      min-height: 50px;
+      margin: 0 0 12px;
+      font-size: 18px;
+      line-height: 1.55;
+      word-break: break-all;
+    }
+    #lyrics {
+      min-height: 66px;
+      margin: 0 0 16px;
+      padding: 8px 14px;
+      border: 1px solid rgba(255, 255, 255, .05);
+      border-radius: 12px;
+      background: rgba(10, 13, 17, .24);
+      text-align: center;
+      overflow: hidden;
+    }
+    .lyric-line, #lyric-current {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lyric-line { height: 18px; line-height: 18px; color: #7f8a9c; font-size: 12px; }
+    #lyric-current {
+      height: 20px;
+      line-height: 20px;
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .timeline { display: grid; grid-template-columns: 44px 1fr 44px; gap: 12px; align-items: center; }
+    .time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; }
+    input[type="range"] { accent-color: var(--accent); width: 100%; cursor: pointer; }
+    .controls { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 18px; }
+    button {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--panel-soft);
+      color: var(--text);
+      font: inherit;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { border-color: rgba(110, 231, 183, .55); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button:disabled { opacity: .35; cursor: default; }
+    .control { min-width: 88px; padding: 11px 18px; }
+    #play {
+      min-width: 112px;
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #0c241b;
+      font-weight: 700;
+    }
+    #add-folder { padding: 9px 14px; font-size: 13px; white-space: nowrap; }
+    .volume { display: flex; align-items: center; gap: 10px; margin-left: 18px; color: var(--muted); font-size: 12px; }
+    .volume input { width: 90px; }
+    #status { min-height: 20px; margin-top: 12px; color: var(--muted); font-size: 12px; text-align: center; }
+    #status.error { color: #fda4af; }
+    .playlist {
+      margin-top: 20px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      background: rgba(27, 31, 39, .72);
+    }
+    .playlist-hint {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    #tracks { max-height: 44vh; overflow-y: auto; padding: 8px; }
+    .track {
+      display: grid;
+      grid-template-columns: 38px minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      padding: 8px 10px;
+      border-radius: 9px;
+      cursor: default;
+      line-height: 1.4;
+    }
+    .track:hover { background: var(--panel-soft); }
+    .track.selected { background: #222834; }
+    .track.active { background: var(--accent-dark); }
+    .track.active.selected { box-shadow: inset 3px 0 var(--accent); }
+    .track-index { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .track.active .track-index, .track.active .track-name { color: var(--accent); }
+    .track-info { min-width: 0; }
+    .track-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: break-all; }
+    .track-source {
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .track-actions { display: flex; gap: 5px; opacity: .55; }
+    .track:hover .track-actions, .track.selected .track-actions, .track.active .track-actions { opacity: 1; }
+    .track-action { min-width: 30px; padding: 4px 7px; border-radius: 7px; font-size: 12px; line-height: 1.35; }
+    .track-action.remove { color: #fecdd3; }
+    .empty { padding: 34px 18px; color: var(--muted); text-align: center; font-size: 14px; }
+    @media (max-width: 640px) {
+      main { margin: 18px auto; }
+      header { align-items: flex-start; flex-direction: column; }
+      .header-actions { width: 100%; justify-content: space-between; }
+      .player { padding: 18px; }
+      .volume { margin-left: 0; }
+      .controls { flex-wrap: wrap; }
+      .track { grid-template-columns: 30px minmax(0, 1fr) auto; padding: 8px 6px; }
+      .track-action { padding: 4px 6px; }
+      .track-actions { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>精选歌单</h1>
+      <div class="header-actions">
+        <div id="summary">正在读取本地音乐…</div>
+        <button id="add-folder" type="button">添加目录</button>
+      </div>
+    </header>
+
+    <section class="player" aria-label="音乐播放器">
+      <div id="group">准备播放</div>
+      <p id="now-playing">双击歌曲开始播放</p>
+      <div id="lyrics" aria-label="歌词">
+        <div id="lyric-prev" class="lyric-line"></div>
+        <div id="lyric-current">暂无歌词</div>
+        <div id="lyric-next" class="lyric-line"></div>
+      </div>
+      <div class="timeline">
+        <span id="current-time" class="time">00:00</span>
+        <input id="seek" type="range" min="0" max="1000" value="0" aria-label="播放进度">
+        <span id="duration" class="time">00:00</span>
+      </div>
+      <div class="controls">
+        <button id="prev" class="control" type="button">上一首</button>
+        <button id="play" class="control" type="button">播放</button>
+        <button id="next" class="control" type="button">下一首</button>
+        <label class="volume">
+          <span>音量</span>
+          <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="音量">
+        </label>
+      </div>
+      <div id="status" role="status"></div>
+      <audio id="audio" preload="metadata"></audio>
+    </section>
+
+    <section class="playlist" aria-label="播放列表">
+      <div class="playlist-hint">单击选中，双击播放；↑ ↓ 调整顺序，移除仅从歌单隐藏，不会删除本地文件。</div>
+      <div id="tracks"></div>
+    </section>
+  </main>
+
+  <script>
+    const audio = document.getElementById("audio");
+    const playButton = document.getElementById("play");
+    const prevButton = document.getElementById("prev");
+    const nextButton = document.getElementById("next");
+    const addFolderButton = document.getElementById("add-folder");
+    const seek = document.getElementById("seek");
+    const volume = document.getElementById("volume");
+    const currentTimeLabel = document.getElementById("current-time");
+    const durationLabel = document.getElementById("duration");
+    const nowPlaying = document.getElementById("now-playing");
+    const groupLabel = document.getElementById("group");
+    const summary = document.getElementById("summary");
+    const statusLabel = document.getElementById("status");
+    const tracksElement = document.getElementById("tracks");
+    const lyricPrev = document.getElementById("lyric-prev");
+    const lyricCurrent = document.getElementById("lyric-current");
+    const lyricNext = document.getElementById("lyric-next");
+
+    let tracks = [];
+    let currentId = null;
+    let selectedId = null;
+    let busy = false;
+    let lyricEntries = [];
+    let lyricIndex = -2;
+    let lyricRequestId = 0;
+    let lastStateSaveAt = 0;
+
+    function formatTime(seconds) {
+      if (!Number.isFinite(seconds) || seconds < 0) return "00:00";
+      const minutes = Math.floor(seconds / 60);
+      const rest = Math.floor(seconds % 60);
+      return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
+    }
+
+    function setStatus(message, isError = false) {
+      statusLabel.textContent = message;
+      statusLabel.classList.toggle("error", isError);
+    }
+
+    async function requestJSON(url, options = {}) {
+      const response = await fetch(url, {
+        ...options,
+        headers: options.body ? { "Content-Type": "application/json" } : undefined,
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `请求失败（${response.status}）`);
+      return data;
+    }
+
+    function trackIndex(id) {
+      return tracks.findIndex(track => track.id === id);
+    }
+
+    function savePlaybackState(force = false) {
+      const now = Date.now();
+      if (!force && now - lastStateSaveAt < 4500) return;
+      lastStateSaveAt = now;
+      const body = JSON.stringify({
+        track: currentId,
+        position: currentId ? audio.currentTime || 0 : 0,
+        volume: Number(volume.value),
+      });
+      fetch("/api/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        keepalive: true,
+      }).catch(() => {});
+    }
+
+    function currentTrackIndex() {
+      return currentId ? trackIndex(currentId) : -1;
+    }
+
+    function clearLyrics(message = "暂无歌词") {
+      lyricEntries = [];
+      lyricIndex = -2;
+      lyricPrev.textContent = "";
+      lyricCurrent.textContent = message;
+      lyricCurrent.title = message;
+      lyricNext.textContent = "";
+    }
+
+    function parseLRC(text) {
+      const entries = [];
+      const timePattern = /\[(\d{1,3}):(\d{1,2}(?:\.\d{1,3})?)\]/g;
+      for (const rawLine of text.split(/\r?\n/)) {
+        const times = [];
+        let match;
+        timePattern.lastIndex = 0;
+        while ((match = timePattern.exec(rawLine)) !== null) {
+          times.push(Number(match[1]) * 60 + Number(match[2]));
+        }
+        if (!times.length) continue;
+        const content = rawLine.replace(timePattern, "").trim();
+        if (!content) continue;
+        for (const time of times) entries.push({ time, text: content });
+      }
+      return entries.sort((a, b) => a.time - b.time);
+    }
+
+    function updateLyrics(force = false) {
+      if (!lyricEntries.length) return;
+      let index = -1;
+      for (let i = 0; i < lyricEntries.length; i++) {
+        if (lyricEntries[i].time <= audio.currentTime + 0.03) index = i;
+        else break;
+      }
+      if (index === lyricIndex && !force) return;
+      lyricIndex = index;
+      const previous = index > 0 ? lyricEntries[index - 1].text : "";
+      const current = index >= 0 ? lyricEntries[index].text : "…";
+      const next = lyricEntries[index + 1] ? lyricEntries[index + 1].text : "";
+      lyricPrev.textContent = previous;
+      lyricCurrent.textContent = current;
+      lyricNext.textContent = next;
+      lyricPrev.title = previous;
+      lyricCurrent.title = current;
+      lyricNext.title = next;
+    }
+
+    async function loadLyrics(track) {
+      const requestId = ++lyricRequestId;
+      clearLyrics("歌词加载中…");
+      if (!track.lyricsUrl) {
+        clearLyrics("暂无歌词");
+        return;
+      }
+      try {
+        const response = await fetch(track.lyricsUrl);
+        if (!response.ok) throw new Error("歌词读取失败");
+        const buffer = await response.arrayBuffer();
+        let text;
+        try {
+          text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+        } catch {
+          text = new TextDecoder("gb18030").decode(buffer);
+        }
+        if (requestId !== lyricRequestId) return;
+        lyricEntries = parseLRC(text);
+        if (!lyricEntries.length) {
+          clearLyrics("暂无同步歌词");
+        } else {
+          lyricIndex = -2;
+          updateLyrics(true);
+        }
+      } catch (error) {
+        if (requestId === lyricRequestId) clearLyrics("歌词读取失败");
+      }
+    }
+
+    function rowForTrack(id) {
+      return [...tracksElement.children].find(row => row.dataset && row.dataset.id === id);
+    }
+
+    function updateSelection() {
+      for (const row of tracksElement.querySelectorAll(".track")) {
+        const active = row.dataset.id === currentId;
+        const selected = row.dataset.id === selectedId;
+        row.classList.toggle("active", active);
+        row.classList.toggle("selected", selected);
+      }
+    }
+
+    function updateContext() {
+      const id = currentId || selectedId;
+      const index = trackIndex(id);
+      if (index < 0) {
+        groupLabel.textContent = tracks.length
+          ? "单击选中，双击播放"
+          : "歌单为空";
+        if (!currentId) nowPlaying.textContent = "双击歌曲开始播放";
+        return;
+      }
+      const track = tracks[index];
+      if (currentId) {
+        const playbackState = audio.paused ? "已暂停" : "正在播放";
+        groupLabel.textContent = `${playbackState} · ${track.folder} · 第 ${index + 1} / ${tracks.length} 首`;
+        nowPlaying.textContent = track.name;
+        document.title = `${track.name} · 精选歌单`;
+      } else {
+        groupLabel.textContent = `已选中 · ${track.folder} · 第 ${index + 1} / ${tracks.length} 首`;
+        nowPlaying.textContent = track.name;
+      }
+    }
+
+    function actionButton(text, label, onClick, disabled = false) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `track-action ${text === "移除" ? "remove" : ""}`;
+      button.textContent = text;
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      button.disabled = disabled;
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        onClick();
+      });
+      button.addEventListener("dblclick", event => event.stopPropagation());
+      return button;
+    }
+
+    function renderPlaylist() {
+      tracksElement.replaceChildren();
+      if (!tracks.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = "歌单中没有歌曲。点击“添加目录”选择包含 MP3 的文件夹。";
+        tracksElement.appendChild(empty);
+      }
+
+      tracks.forEach((track, index) => {
+        const row = document.createElement("div");
+        row.className = "track";
+        row.dataset.id = track.id;
+        row.tabIndex = 0;
+        row.setAttribute("role", "button");
+        row.setAttribute("aria-label", `${track.name}，双击播放`);
+
+        const number = document.createElement("span");
+        number.className = "track-index";
+        number.textContent = String(index + 1).padStart(2, "0");
+
+        const info = document.createElement("div");
+        info.className = "track-info";
+        const name = document.createElement("div");
+        name.className = "track-name";
+        name.textContent = track.name;
+        name.title = track.name;
+        const source = document.createElement("div");
+        source.className = "track-source";
+        source.textContent = track.folder;
+        source.title = track.folder;
+        info.append(name, source);
+
+        const actions = document.createElement("div");
+        actions.className = "track-actions";
+        actions.append(
+          actionButton("↑", "上移", () => moveTrack(track.id, "up"), index === 0),
+          actionButton("↓", "下移", () => moveTrack(track.id, "down"), index === tracks.length - 1),
+          actionButton("移除", `从歌单移除 ${track.name}`, () => removeTrack(track.id)),
+        );
+
+        row.append(number, info, actions);
+        row.addEventListener("click", event => {
+          if (event.target.closest("button")) return;
+          selectedId = track.id;
+          updateSelection();
+          updateContext();
+        });
+        row.addEventListener("dblclick", event => {
+          if (event.target.closest("button")) return;
+          playTrack(track.id);
+        });
+        row.addEventListener("keydown", event => {
+          if (event.target !== row) return;
+          if (event.key === "Enter") {
+            event.preventDefault();
+            playTrack(track.id);
+          }
+        });
+        tracksElement.appendChild(row);
+      });
+      summary.textContent = `共 ${tracks.length} 首 · 双击播放`;
+      updateSelection();
+    }
+
+    async function playTrack(id) {
+      const index = trackIndex(id);
+      if (index < 0) return;
+      const track = tracks[index];
+      currentId = id;
+      selectedId = id;
+      setStatus("");
+      updateContext();
+      updateSelection();
+
+      audio.src = track.url;
+      audio.load();
+      seek.value = 0;
+      currentTimeLabel.textContent = "00:00";
+      durationLabel.textContent = "00:00";
+      loadLyrics(track);
+      savePlaybackState(true);
+
+      try {
+        await audio.play();
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          setStatus(`无法播放：${error.message}`, true);
+        }
+      }
+      const row = rowForTrack(id);
+      if (row) row.scrollIntoView({ block: "nearest" });
+    }
+
+    async function togglePlayback() {
+      if (!tracks.length) {
+        setStatus("歌单为空，请先添加目录", true);
+        return;
+      }
+      if (!currentId) {
+        await playTrack(selectedId || tracks[0].id);
+        return;
+      }
+      if (audio.paused) {
+        try {
+          await audio.play();
+        } catch (error) {
+          setStatus(`无法播放：${error.message}`, true);
+        }
+      } else {
+        audio.pause();
+      }
+    }
+
+    function stepTrack(direction) {
+      if (!tracks.length) {
+        setStatus("歌单为空，请先添加目录", true);
+        return;
+      }
+      const baseIndex = currentId ? currentTrackIndex() : trackIndex(selectedId);
+      const targetIndex = baseIndex + direction;
+      if (targetIndex >= 0 && targetIndex < tracks.length) {
+        playTrack(tracks[targetIndex].id);
+      } else if (direction > 0) {
+        setStatus("已经是最后一首");
+      } else {
+        setStatus("已经是第一首");
+      }
+    }
+
+    async function moveTrack(id, direction) {
+      if (busy) return;
+      busy = true;
+      try {
+        const data = await requestJSON("/api/move", {
+          method: "POST",
+          body: JSON.stringify({ id, direction }),
+        });
+        tracks = data.tracks;
+        renderPlaylist();
+        updateContext();
+        setStatus("顺序已保存");
+      } catch (error) {
+        setStatus(error.message, true);
+      } finally {
+        busy = false;
+      }
+    }
+
+    function unloadCurrent() {
+      currentId = null;
+      lyricRequestId++;
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      seek.value = 0;
+      currentTimeLabel.textContent = "00:00";
+      durationLabel.textContent = "00:00";
+      clearLyrics("暂无歌词");
+      document.title = "精选歌单 · 本地播放器";
+    }
+
+    async function removeTrack(id) {
+      if (busy) return;
+      const removedIndex = trackIndex(id);
+      const wasCurrent = id === currentId;
+      busy = true;
+      try {
+        const data = await requestJSON("/api/remove", {
+          method: "POST",
+          body: JSON.stringify({ id }),
+        });
+        tracks = data.tracks;
+        if (selectedId === id) {
+          const nextIndex = Math.min(removedIndex, tracks.length - 1);
+          selectedId = nextIndex >= 0 ? tracks[nextIndex].id : null;
+        }
+        if (wasCurrent) unloadCurrent();
+        renderPlaylist();
+        updateContext();
+        savePlaybackState(true);
+        setStatus("已从歌单移除，MP3 和歌词文件未删除；重新添加同一目录可恢复。");
+      } catch (error) {
+        setStatus(error.message, true);
+      } finally {
+        busy = false;
+      }
+    }
+
+    async function addFolder() {
+      if (busy) return;
+      busy = true;
+      addFolderButton.disabled = true;
+      addFolderButton.textContent = "等待选择…";
+      try {
+        setStatus("请选择包含 MP3 的目录，选择后会自动扫描子目录。");
+        const picked = await requestJSON("/api/pick-folder", { method: "POST" });
+        if (!picked.path) {
+          setStatus("已取消添加目录");
+          return;
+        }
+        addFolderButton.textContent = "正在扫描…";
+        setStatus("正在递归扫描 MP3，请稍候…");
+        const data = await requestJSON("/api/roots", {
+          method: "POST",
+          body: JSON.stringify({ path: picked.path }),
+        });
+        tracks = data.tracks;
+        if (!tracks.some(track => track.id === selectedId)) {
+          selectedId = tracks.length ? tracks[0].id : null;
+        }
+        renderPlaylist();
+        updateContext();
+        if (data.restored > 0) {
+          setStatus(`已重新扫描目录，并恢复 ${data.restored} 首之前移除的歌曲。`);
+        } else {
+          setStatus(`目录已保存，当前共 ${tracks.length} 首。`);
+        }
+        if (data.errors && data.errors.length) setStatus(data.errors[0], true);
+      } catch (error) {
+        setStatus(error.message, true);
+      } finally {
+        busy = false;
+        addFolderButton.disabled = false;
+        addFolderButton.textContent = "添加目录";
+      }
+    }
+
+    playButton.addEventListener("click", togglePlayback);
+    nextButton.addEventListener("click", () => stepTrack(1));
+    prevButton.addEventListener("click", () => stepTrack(-1));
+    addFolderButton.addEventListener("click", addFolder);
+    audio.addEventListener("play", () => {
+      playButton.textContent = "暂停";
+      updateContext();
+      setStatus("");
+    });
+    audio.addEventListener("pause", () => {
+      playButton.textContent = "播放";
+      updateContext();
+      savePlaybackState(true);
+    });
+    audio.addEventListener("loadedmetadata", () => {
+      durationLabel.textContent = formatTime(audio.duration);
+    });
+    audio.addEventListener("timeupdate", () => {
+      currentTimeLabel.textContent = formatTime(audio.currentTime);
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        seek.value = String(Math.round(audio.currentTime / audio.duration * 1000));
+      }
+      updateLyrics();
+      savePlaybackState();
+    });
+    audio.addEventListener("seeked", () => {
+      updateLyrics(true);
+      savePlaybackState(true);
+    });
+    audio.addEventListener("ended", () => {
+      const index = currentTrackIndex();
+      if (index >= 0 && index < tracks.length - 1) {
+        playTrack(tracks[index + 1].id);
+      } else {
+        audio.currentTime = 0;
+        seek.value = 0;
+        currentTimeLabel.textContent = "00:00";
+        setStatus("全部曲目已播放完成");
+        savePlaybackState(true);
+      }
+    });
+    audio.addEventListener("error", () => {
+      if (!audio.src) return;
+      setStatus("当前曲目加载失败，请尝试下一首", true);
+    });
+    seek.addEventListener("input", () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        audio.currentTime = Number(seek.value) / 1000 * audio.duration;
+      }
+    });
+    volume.addEventListener("input", () => {
+      audio.volume = Number(volume.value);
+      savePlaybackState();
+    });
+    window.addEventListener("pagehide", () => savePlaybackState(true));
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") savePlaybackState(true);
+    });
+    document.addEventListener("keydown", event => {
+      if (event.target !== document.body) return;
+      if (event.code === "Space") {
+        event.preventDefault();
+        togglePlayback();
+      }
+    });
+
+    async function initialize() {
+      audio.volume = Number(volume.value);
+      try {
+        const data = await requestJSON("/api/playlist");
+        tracks = data.tracks;
+        const saved = data.state || {};
+        if (Number.isFinite(saved.volume)) {
+          volume.value = String(saved.volume);
+          audio.volume = saved.volume;
+        }
+        const restored = saved.track ? tracks.find(track => track.id === saved.track) : null;
+        selectedId = restored ? restored.id : (tracks.length ? tracks[0].id : null);
+        if (restored) {
+          currentId = restored.id;
+          const target = Number(saved.position) || 0;
+          if (target > 0) {
+            audio.addEventListener("loadedmetadata", () => {
+              if (Number.isFinite(audio.duration) && audio.duration > 0) {
+                audio.currentTime = Math.min(target, Math.max(0, audio.duration - 0.3));
+              }
+            }, { once: true });
+          }
+          audio.src = restored.url;
+          audio.load();
+          loadLyrics(restored);
+          setStatus("已恢复上次播放进度，点击播放继续。");
+        }
+        renderPlaylist();
+        updateContext();
+        if (data.errors && data.errors.length) setStatus(data.errors[0], true);
+      } catch (error) {
+        summary.textContent = "加载失败";
+        nowPlaying.textContent = "无法读取播放列表";
+        setStatus(error.message, true);
+      }
+    }
+
+    initialize();
+  </script>
+</body>
+</html>
