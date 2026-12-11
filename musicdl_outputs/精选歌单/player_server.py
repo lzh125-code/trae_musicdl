@@ -81,16 +81,27 @@ class PlayerService:
             except OSError:
                 pass
 
+    def default_state(self):
+        return {
+            "track": None,
+            "position": 0.0,
+            "volume": 0.8,
+            "selected": None,
+            "scrollTop": None,
+            "theme": "dark",
+            "lyricSize": 13,
+        }
+
     def default_config(self):
         return {
             "roots": unique_paths(BASE_DIR / name for name in DEFAULT_ROOT_NAMES),
             "removed": [],
             "order": [],
-            "state": {"track": None, "position": 0.0, "volume": 0.8},
+            "state": self.default_state(),
         }
 
     def sanitize_state(self, raw):
-        defaults = {"track": None, "position": 0.0, "volume": 0.8}
+        defaults = self.default_state()
         if not isinstance(raw, dict):
             return defaults
         track = raw.get("track")
@@ -98,6 +109,11 @@ class PlayerService:
             track = normalize_path(track.strip())
         else:
             track = None
+        selected = raw.get("selected")
+        if isinstance(selected, str) and selected.strip():
+            selected = normalize_path(selected.strip())
+        else:
+            selected = None
         try:
             position = float(raw.get("position", 0.0))
         except (TypeError, ValueError):
@@ -110,10 +126,39 @@ class PlayerService:
             volume = 0.8
         if not math.isfinite(volume):
             volume = 0.8
+        scroll_top = raw.get("scrollTop")
+        if scroll_top is None:
+            scroll_top = None
+        else:
+            try:
+                scroll_top = float(scroll_top)
+            except (TypeError, ValueError):
+                scroll_top = None
+            if not math.isfinite(scroll_top) or scroll_top < 0:
+                scroll_top = None
+            else:
+                scroll_top = round(scroll_top, 1)
+        theme = raw.get("theme")
+        if theme not in {"dark", "light"}:
+            # 旧配置没有该字段时返回 None，避免覆盖浏览器里已有的主题选择
+            theme = "dark" if "theme" in raw else None
+        lyric_size = raw.get("lyricSize")
+        if lyric_size is None and "lyricSize" not in raw:
+            lyric_size = None
+        else:
+            try:
+                lyric_size = int(round(float(lyric_size)))
+            except (TypeError, ValueError):
+                lyric_size = 13
+            lyric_size = min(26, max(10, lyric_size))
         return {
             "track": track,
             "position": round(position, 3),
             "volume": round(min(1.0, max(0.0, volume)), 3),
+            "selected": selected,
+            "scrollTop": scroll_top,
+            "theme": theme,
+            "lyricSize": lyric_size,
         }
 
     def load_config(self):
@@ -132,8 +177,9 @@ class PlayerService:
         }
 
     def save_state(self, raw):
-        state = self.sanitize_state(raw)
         with self.lock:
+            merged = {**self.config["state"], **(raw if isinstance(raw, dict) else {})}
+            state = self.sanitize_state(merged)
             self.config["state"] = state
             self.save_config()
         return {"ok": True, "state": state}
@@ -544,9 +590,10 @@ class PlayerHandler(BaseHTTPRequestHandler):
                 self.wfile.write(chunk)
                 remaining -= len(chunk)
 
-    def log_message(self, fmt, *args):
-        if self.path.startswith("/api/") or self.path == "/player.html":
-            super().log_message(fmt, *args)
+    def log_request(self, code="-", size="-"):
+        # 只记录出错的请求，正常访问（尤其是 /api/state 轮询）不刷屏
+        if isinstance(code, int) and code >= 400:
+            super().log_request(code, size)
 
 
 def main():

@@ -114,3 +114,4 @@ musicdl_outputs/精选歌单/**
 !musicdl_outputs/精选歌单/player.html
 !musicdl_outputs/精选歌单/player_server.py
 !musicdl_outputs/精选歌单/启动播放器.bat
+!musicdl_outputs/精选歌单/停止播放器.bat
